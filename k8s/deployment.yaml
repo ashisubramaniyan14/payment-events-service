@@ -1,0 +1,67 @@
+# Works on Kubernetes and OpenShift: runs as non-root without a fixed UID.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payment-events-service
+  labels:
+    app: payment-events-service
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: payment-events-service
+  template:
+    metadata:
+      labels:
+        app: payment-events-service
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: /actuator/prometheus
+        prometheus.io/port: "8080"
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: app
+          image: payment-events-service:1.0.0
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: payment-events-service
+            - secretRef:
+                name: payment-events-service-db
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 250m
+              memory: 384Mi
+            limits:
+              cpu: "1"
+              memory: 768Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-events-service
+spec:
+  selector:
+    app: payment-events-service
+  ports:
+    - port: 80
+      targetPort: 8080

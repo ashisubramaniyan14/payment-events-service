@@ -1,0 +1,15 @@
+# Build stage
+FROM maven:3.9-eclipse-temurin-17 AS build
+WORKDIR /app
+COPY pom.xml .
+RUN mvn -B -q dependency:go-offline
+COPY src ./src
+RUN mvn -B -q package -DskipTests
+
+# Runtime stage: JRE only, non-root (OpenShift assigns a random UID, which also works)
+FROM eclipse-temurin:17-jre
+WORKDIR /app
+COPY --from=build /app/target/payment-events-service.jar app.jar
+USER 10001
+EXPOSE 8080
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/app.jar"]
